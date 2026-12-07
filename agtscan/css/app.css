@@ -687,6 +687,70 @@ input[type="range"]::-moz-range-thumb {
 .install-banner__txt { flex: 1; font-size: 0.88rem; }
 
 /* ============================================================
+   Scan nav item (sidebar)
+   ============================================================ */
+
+.nav__item--scan {
+  width: 100%;
+  justify-content: flex-start;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 6px 0;
+  box-shadow: var(--shadow-sm);
+}
+.nav__item--scan:hover { background: var(--accent-hover); color: #fff; }
+.nav__item--scan svg { width: 21px; height: 21px; flex: none; }
+
+/* ============================================================
+   Location headers (device list)
+   ============================================================ */
+
+.loc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 26px 4px 10px;
+}
+.loc-head:first-child { margin-top: 4px; }
+.loc-head__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+  color: var(--text);
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+.loc-head__name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc-head__name svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.loc-head__name:hover:not(.loc-head__name--static) { color: var(--accent); }
+.loc-head__name--static { cursor: default; color: var(--text-3); font-weight: 650; }
+.loc-head__name--static svg { color: var(--text-3); }
+
+.icon-btn--sm { width: 32px; height: 32px; border-radius: 9px; flex: none; }
+.icon-btn--sm svg { width: 18px; height: 18px; }
+
+/* Overdue inspection-due date */
+.field__value.overdue { color: var(--red); }
+
+/* Radio rows (move-device picker) reuse the checklist look */
+.check-row input[type="radio"] {
+  width: 20px; height: 20px; flex: none;
+  accent-color: var(--accent); cursor: pointer;
+}
+
+/* ============================================================
    Responsive — mobile
    ============================================================ */
 
@@ -732,6 +796,30 @@ input[type="range"]::-moz-range-thumb {
   .tabbar__item svg { width: 25px; height: 25px; }
   .tabbar__item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tabbar__item.active { color: var(--accent); }
+
+  /* Center round scan action */
+  .tabbar__scan-wrap {
+    background: transparent;
+    border: none;
+    overflow: visible;
+    padding-top: 0;
+  }
+  .tabbar__scan {
+    display: grid;
+    place-items: center;
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    box-shadow: var(--shadow-md);
+    margin-top: -20px;
+    border: 3px solid var(--surface);
+    transition: background 0.14s, transform 0.05s;
+  }
+  .tabbar__scan svg { width: 26px; height: 26px; }
+  .tabbar__scan-wrap:hover .tabbar__scan { background: var(--accent-hover); }
+  .tabbar__scan-wrap:active .tabbar__scan { transform: translateY(1px); }
+
   .tabbar__badge {
     position: absolute;
     top: 4px;
