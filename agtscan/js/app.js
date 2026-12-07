@@ -71,7 +71,7 @@ function buildShell() {
       iconEl(item.icon), el('span', {}, item.label), badge));
   });
   const sidebar = el('aside', { class: 'sidebar' }, brand, nav,
-    el('div', { class: 'sidebar__foot' }, 'Version 0.0.4'));
+    el('div', { class: 'sidebar__foot' }, 'Version 1.0.1'));
 
   backBtn = el('button', { class: 'topbar__back', 'aria-label': 'Zurück', onclick: () => history.back() }, iconEl(icons.chevronLeft));
   topbarTitleEl = el('h1', { class: 'topbar__title' }, 'Geräte');
@@ -916,7 +916,7 @@ function settingsView() {
   node.append(el('div', { class: 'card' },
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Version'),
-      el('span', { class: 'field__value' }, '0.0.4')),
+      el('span', { class: 'field__value' }, '1.0.1')),
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Geräte'),
       el('span', { class: 'field__value' }, String(store.getDevices().length))),

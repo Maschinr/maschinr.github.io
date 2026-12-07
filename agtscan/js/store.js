@@ -25,6 +25,26 @@ function uid() {
 let data = load();
 const listeners = new Set();
 
+migrateLocations();
+
+/**
+ * Devices from versions before the Standort feature (or whose location was
+ * removed) have no valid locationId. Assign them to an "Unbekannt" location so
+ * every device sits under a real, renameable heading.
+ */
+function migrateLocations() {
+  const known = new Set(data.locations.map((l) => l.id));
+  const orphans = data.devices.filter((d) => !d.locationId || !known.has(d.locationId));
+  if (!orphans.length) return;
+  let unknown = data.locations.find((l) => l.name === 'Unbekannt');
+  if (!unknown) {
+    unknown = { id: uid(), name: 'Unbekannt', order: data.locations.length };
+    data.locations.push(unknown);
+  }
+  orphans.forEach((d) => { d.locationId = unknown.id; });
+  persist();
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
