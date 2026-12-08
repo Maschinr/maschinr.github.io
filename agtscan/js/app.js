@@ -18,7 +18,6 @@ import { checkDeadlines, requestNotificationPermission } from './notifications.j
 const NAV = [
   { id: 'devices', label: 'Geräte', icon: icons.cube },
   { id: 'persons', label: 'Personen', icon: icons.person },
-  { id: 'events', label: 'Veranstaltungen', short: 'Veranst.', icon: icons.calendar },
   { id: 'appointments', label: 'Termine', icon: icons.clipboard },
   { id: 'settings', label: 'Einstellungen', short: 'Einstell.', icon: icons.gear },
 ];
@@ -57,15 +56,22 @@ function buildShell() {
       el('div', { class: 'brand__sub' }, 'Atemschutz-Verwaltung'),
     ),
   );
+  const splitAt = Math.ceil(NAV.length / 2);
+
   const nav = el('nav', { class: 'nav' });
-  NAV.forEach((item) => {
+  NAV.forEach((item, i) => {
+    if (i === splitAt) {
+      nav.append(el('button', { class: 'nav__item nav__item--scan', type: 'button',
+        'aria-label': 'Scannen', onclick: openScanLookup },
+        iconEl(icons.scan), el('span', {}, 'Scannen')));
+    }
     const badge = el('span', { class: 'nav__badge', dataset: { badge: item.id } });
     badge.style.display = 'none';
     nav.append(el('a', { class: 'nav__item', href: `#/${item.id}`, dataset: { nav: item.id } },
       iconEl(item.icon), el('span', {}, item.label), badge));
   });
   const sidebar = el('aside', { class: 'sidebar' }, brand, nav,
-    el('div', { class: 'sidebar__foot' }, 'Version 0.0.3'));
+    el('div', { class: 'sidebar__foot' }, 'Version 1.0.1'));
 
   backBtn = el('button', { class: 'topbar__back', 'aria-label': 'Zurück', onclick: () => history.back() }, iconEl(icons.chevronLeft));
   topbarTitleEl = el('h1', { class: 'topbar__title' }, 'Geräte');
@@ -77,7 +83,12 @@ function buildShell() {
   contentEl = el('section', { class: 'content' }, topbar, pageEl);
 
   const tabbar = el('nav', { class: 'tabbar' });
-  NAV.forEach((item) => {
+  NAV.forEach((item, i) => {
+    if (i === splitAt) {
+      tabbar.append(el('button', { class: 'tabbar__item tabbar__scan-wrap', type: 'button',
+        'aria-label': 'Scannen', onclick: openScanLookup },
+        el('span', { class: 'tabbar__scan' }, iconEl(icons.scan))));
+    }
     const badge = el('span', { class: 'tabbar__badge', dataset: { tabbadge: item.id } });
     badge.style.display = 'none';
     tabbar.append(el('a', { class: 'tabbar__item', href: `#/${item.id}`, dataset: { tab: item.id } },
@@ -130,7 +141,6 @@ function render() {
 function buildView(route) {
   if (route.section === 'devices') return route.id ? deviceDetailView(route.id) : deviceListView();
   if (route.section === 'persons') return route.id ? personDetailView(route.id) : personListView();
-  if (route.section === 'events') return route.id ? eventDetailView(route.id) : eventsListView();
   if (route.section === 'appointments') return appointmentsView();
   if (route.section === 'settings') return settingsView();
   return deviceListView();
@@ -162,26 +172,61 @@ function fieldRow({ label, value, onclick, muted }) {
    ============================================================ */
 
 function deviceListView() {
+  const locations = store.getLocations();
   const devices = store.getDevices();
-  const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Gerät hinzufügen', onclick: openAddDevice }, iconEl(icons.plus));
+  const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Standort anlegen', onclick: openAddLocation }, iconEl(icons.plus));
 
-  let node;
-  if (!devices.length) {
-    node = el('div', {},
-      emptyState(icons.cube, 'Noch keine Geräte. Tippe auf +, um ein Gerät hinzuzufügen.'));
-  } else {
-    const list = el('div', { class: 'list' });
-    devices.forEach((d) => {
-      const sub = deviceSubtitle(d);
-      list.append(el('a', { class: 'list__row', href: `#/devices/${d.id}`, dataset: { id: d.id } },
-        el('div', { class: 'row__main' },
-          el('div', { class: 'row__title' }, d.deviceName),
-          sub && el('div', { class: 'row__sub' }, sub)),
-        chevron()));
-    });
-    node = el('div', { class: 'card' }, list);
+  const node = el('div', {});
+
+  if (!locations.length && !devices.length) {
+    node.append(emptyState(icons.mapPin, 'Noch keine Standorte. Tippe auf +, um einen Standort anzulegen.'));
+    return { title: 'Geräte', actions: [addBtn], node };
   }
+
+  // One group per location, in order.
+  locations.forEach((loc) => {
+    const inLoc = devices.filter((d) => d.locationId === loc.id);
+    node.append(locationHeader(loc));
+    node.append(deviceRowCard(inLoc, 'Noch keine Geräte. Tippe auf +, um eins hinzuzufügen.'));
+  });
+
+  // Devices without a (known) location — legacy data or after a location was deleted.
+  const known = new Set(locations.map((l) => l.id));
+  const orphan = devices.filter((d) => !d.locationId || !known.has(d.locationId));
+  if (orphan.length) {
+    node.append(el('div', { class: 'loc-head' },
+      el('div', { class: 'loc-head__name loc-head__name--static' }, iconEl(icons.inbox), el('span', {}, 'Ohne Standort'))));
+    node.append(deviceRowCard(orphan, '—'));
+  }
+
   return { title: 'Geräte', actions: [addBtn], node };
+}
+
+function locationHeader(location) {
+  return el('div', { class: 'loc-head' },
+    el('button', { class: 'loc-head__name', onclick: () => editLocation(location) },
+      iconEl(icons.mapPin), el('span', {}, location.name)),
+    el('button', { class: 'icon-btn icon-btn--sm', 'aria-label': `Gerät in „${location.name}“ hinzufügen`,
+      onclick: () => addDeviceAtLocation(location.id) }, iconEl(icons.plus)));
+}
+
+function deviceRowCard(devices, emptyText) {
+  const card = el('div', { class: 'card' });
+  if (!devices.length) {
+    card.append(el('div', { class: 'empty', style: 'padding:20px' }, emptyText));
+    return card;
+  }
+  const list = el('div', { class: 'list' });
+  devices.forEach((d) => {
+    const sub = deviceSubtitle(d);
+    list.append(el('a', { class: 'list__row', href: `#/devices/${d.id}`, dataset: { id: d.id } },
+      el('div', { class: 'row__main' },
+        el('div', { class: 'row__title' }, d.deviceName),
+        sub && el('div', { class: 'row__sub' }, sub)),
+      chevron()));
+  });
+  card.append(list);
+  return card;
 }
 
 function deviceSubtitle(d) {
@@ -190,16 +235,60 @@ function deviceSubtitle(d) {
   return 'Noch keine Prüfung';
 }
 
-function openAddDevice() {
+function openAddLocation() {
+  formModal({
+    title: 'Standort anlegen',
+    fields: [{ key: 'name', label: 'Name', placeholder: 'z. B. Gerätehaus, LF 20', required: true }],
+    submitLabel: 'Anlegen',
+    onSubmit: (v) => {
+      store.addLocation(v.name.trim());
+      toast('Standort angelegt');
+    },
+  });
+}
+
+function addDeviceAtLocation(locationId) {
   formModal({
     title: 'Gerät hinzufügen',
     fields: [{ key: 'deviceName', label: 'Name', placeholder: 'Erforderlich', required: true }],
     submitLabel: 'Hinzufügen',
     onSubmit: (v) => {
-      const d = store.addDevice(v.deviceName.trim());
+      const d = store.addDevice(v.deviceName.trim(), locationId);
       toast('Gerät hinzugefügt');
       go(`#/devices/${d.id}`);
     },
+  });
+}
+
+function editLocation(location) {
+  openModal((close) => {
+    const modal = el('div', { class: 'modal' });
+    const input = el('input', { class: 'input', type: 'text', value: location.name });
+    const save = () => {
+      const name = input.value.trim();
+      if (!name) { input.focus(); return; }
+      store.updateLocation(location.id, { name });
+      toast('Gespeichert');
+      close();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    modal.append(
+      el('div', { class: 'modal__head' },
+        el('div', { class: 'modal__title' }, 'Standort bearbeiten'),
+        el('button', { class: 'modal__close', onclick: close, 'aria-label': 'Schließen' }, iconEl(icons.x))),
+      el('div', { class: 'modal__body' },
+        el('div', { class: 'form-group' }, el('label', { class: 'label' }, 'Name'), input)),
+      el('div', { class: 'modal__foot' },
+        el('button', { class: 'btn btn--danger', onclick: async () => {
+          if (await confirmDialog({ title: 'Standort löschen?', message: `„${location.name}“ wird gelöscht. Die Geräte an diesem Standort bleiben erhalten und erscheinen unter „Ohne Standort“.`, confirmLabel: 'Löschen', danger: true })) {
+            store.deleteLocation(location.id);
+            toast('Standort gelöscht');
+            close();
+          }
+        } }, 'Löschen'),
+        el('button', { class: 'btn btn--primary', onclick: save }, 'Speichern')),
+    );
+    return modal;
   });
 }
 
@@ -214,32 +303,45 @@ function deviceDetailView(id) {
   const node = el('div', {});
 
   // General
+  const loc = device.locationId ? store.getLocation(device.locationId) : null;
   node.append(el('div', { class: 'section-title' }, 'Allgemein'));
   node.append(el('div', { class: 'card' },
     fieldRow({
       label: 'Name', value: device.deviceName,
       onclick: () => editDeviceName(device),
+    }),
+    fieldRow({
+      label: 'Standort', value: loc ? loc.name : 'Ohne Standort', muted: !loc,
+      onclick: () => moveDeviceModal(device),
     })));
 
-  // Part numbers
-  node.append(el('div', { class: 'section-title' }, 'Teilenummern'));
-  const partCard = el('div', { class: 'card' });
+  // Parts — number (barcode) + inspection-due date
+  node.append(el('div', { class: 'section-title' }, 'Teile & Prüftermine'));
+  const now = new Date();
   const parts = [
-    { key: 'plate', label: 'Trägerplatte', number: device.devicePlateNumber, date: device.devicePlateDate, scanText: 'Trägerplattennummer' },
-    { key: 'bottle', label: 'Druckluftflasche', number: device.bottleNumber, date: device.bottleDate, scanText: 'Druckluftflaschennummer' },
-    { key: 'mouthPiece', label: 'Lungenautomat', number: device.mouthPieceNumber, date: device.mouthPieceDate, scanText: 'Lungenautomatennummer' },
+    { key: 'plate', label: 'Maske', number: device.devicePlateNumber, scanDate: device.devicePlateDate, checkDate: device.devicePlateCheckDate, scanText: 'Maskennummer' },
+    { key: 'mouthPiece', label: 'Lungenautomat', number: device.mouthPieceNumber, scanDate: device.mouthPieceDate, checkDate: device.mouthPieceCheckDate, scanText: 'Lungenautomatennummer' },
+    { key: 'bottle', label: 'Flasche', number: device.bottleNumber, scanDate: device.bottleDate, checkDate: device.bottleCheckDate, scanText: 'Flaschennummer' },
   ];
   parts.forEach((p) => {
-    const scanIcon = iconEl(icons.scan);
-    scanIcon.style.color = 'var(--text-3)';
-    partCard.append(el('button', { class: 'field', onclick: () => scanPart(device, p) },
-      scanIcon,
-      el('div', { class: 'field__body' },
-        el('div', {}, p.label),
-        el('div', { class: 'field__hint', style: 'color:var(--text-3)' }, p.date ? formatDate(p.date) : 'Nicht erfasst')),
-      el('div', { class: 'field__value' + (p.number ? '' : ' muted') }, p.number || '—')));
+    const scanIcon = iconEl(icons.scan); scanIcon.style.color = 'var(--text-3)';
+    const calIcon = iconEl(icons.calendar); calIcon.style.color = 'var(--text-3)';
+    const overdue = p.checkDate && new Date(p.checkDate) < now;
+    node.append(el('div', { class: 'card part-card' },
+      el('button', { class: 'field', onclick: () => scanPart(device, p) },
+        scanIcon,
+        el('div', { class: 'field__body' },
+          el('div', {}, p.label),
+          el('div', { class: 'field__hint', style: 'color:var(--text-3)' }, p.scanDate ? 'Gescannt: ' + formatDate(p.scanDate) : 'Nummer nicht erfasst')),
+        el('div', { class: 'field__value' + (p.number ? '' : ' muted') }, p.number || '—')),
+      el('button', { class: 'field', onclick: () => editPartCheckDate(device, p) },
+        calIcon,
+        el('div', { class: 'field__body' },
+          el('div', {}, 'Prüfungstermin'),
+          !p.checkDate && el('div', { class: 'field__hint', style: 'color:var(--text-3)' }, 'Nicht festgelegt')),
+        el('div', { class: 'field__value' + (p.checkDate ? '' : ' muted') + (overdue ? ' overdue' : '') }, p.checkDate ? formatDate(p.checkDate) : '—'),
+        el('span', { class: 'row__chevron', style: 'margin-left:8px' }, iconEl(icons.chevronRight)))));
   });
-  node.append(partCard);
 
   // Inspections
   node.append(el('div', { class: 'section-title' }, 'Prüfungen'));
@@ -305,6 +407,70 @@ function scanPart(device, part) {
       store.setDevicePart(device.id, part.key, value.trim());
       toast('Nummer gespeichert');
     },
+  });
+}
+
+function editPartCheckDate(device, part) {
+  const current = part.checkDate;
+  openModal((close) => {
+    const modal = el('div', { class: 'modal' });
+    const input = el('input', { class: 'input', type: 'date', value: current ? toDateInput(current) : '' });
+    input.style.fontSize = '1.05rem';
+    modal.append(
+      el('div', { class: 'modal__head' },
+        el('div', { class: 'modal__title' }, part.label + ' — Prüfungstermin'),
+        el('button', { class: 'modal__close', onclick: close, 'aria-label': 'Schließen' }, iconEl(icons.x))),
+      el('div', { class: 'modal__body' },
+        el('div', { class: 'form-group' },
+          el('label', { class: 'label' }, 'Nächste Prüfung fällig am'),
+          input),
+        el('p', { style: 'color:var(--text-3);font-size:0.82rem;line-height:1.4' },
+          'An diesem Termin wird im Reiter „Termine“ erinnert und – wenn Geräteprüfungen aktiviert sind – eine Benachrichtigung gesendet.')),
+      el('div', { class: 'modal__foot' },
+        current
+          ? el('button', { class: 'btn btn--danger', onclick: () => { store.setPartCheckDate(device.id, part.key, null); toast('Termin entfernt'); close(); } }, 'Löschen')
+          : el('button', { class: 'btn btn--ghost', onclick: close }, 'Abbrechen'),
+        el('button', { class: 'btn btn--primary', onclick: () => {
+          if (!input.value) { close(); return; }
+          store.setPartCheckDate(device.id, part.key, fromDateInput(input.value));
+          toast('Gespeichert');
+          close();
+        } }, 'Speichern')),
+    );
+    return modal;
+  });
+}
+
+function moveDeviceModal(device) {
+  const locations = store.getLocations();
+  openModal((close) => {
+    const modal = el('div', { class: 'modal' });
+    const chosen = { id: device.locationId || null };
+
+    const list = el('div', { class: 'checklist' });
+    [{ id: null, name: 'Ohne Standort' }, ...locations].forEach((o) => {
+      const radio = el('input', { type: 'radio', name: 'loc', checked: (device.locationId || null) === o.id });
+      radio.addEventListener('change', () => { if (radio.checked) chosen.id = o.id; });
+      list.append(el('label', { class: 'check-row' }, radio, el('span', { class: 'check-row__name' }, o.name)));
+    });
+
+    modal.append(
+      el('div', { class: 'modal__head' },
+        el('div', { class: 'modal__title' }, 'Standort wählen'),
+        el('button', { class: 'modal__close', onclick: close, 'aria-label': 'Schließen' }, iconEl(icons.x))),
+      el('div', { class: 'modal__body' },
+        locations.length
+          ? el('div', { class: 'form-group' }, list)
+          : el('p', { style: 'color:var(--text-2);line-height:1.5' }, 'Es gibt noch keine Standorte. Lege zuerst im Reiter „Geräte“ über + einen Standort an.')),
+      el('div', { class: 'modal__foot' },
+        el('button', { class: 'btn btn--ghost', onclick: close }, 'Abbrechen'),
+        el('button', { class: 'btn btn--primary', onclick: () => {
+          store.updateDevice(device.id, { locationId: chosen.id });
+          toast('Verschoben');
+          close();
+        } }, 'Übernehmen')),
+    );
+    return modal;
   });
 }
 
@@ -519,81 +685,8 @@ function addYearsStr(dateStr, years) {
 }
 
 /* ============================================================
-   EVENTS (Veranstaltungen)
+   Veranstaltung eintragen (modal) — opened from the Termine tab
    ============================================================ */
-
-const EVENT_TYPE_BY_ID = Object.fromEntries(EVENT_TYPES.map((t) => [t.id, t]));
-
-function eventsListView() {
-  const events = store.getEvents();
-  const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Veranstaltung eintragen', onclick: openAddEvent }, iconEl(icons.plus));
-
-  const node = el('div', {});
-  if (!events.length) {
-    node.append(emptyState(icons.calendar, 'Noch keine Veranstaltungen. Tippe auf +, um eine einzutragen.'));
-    return { title: 'Veranstaltungen', actions: [addBtn], node };
-  }
-
-  const list = el('div', { class: 'list' });
-  events.forEach((e) => {
-    const def = EVENT_TYPE_BY_ID[e.type];
-    const count = (e.participants || []).length;
-    list.append(el('a', { class: 'list__row', href: `#/events/${e.id}` },
-      el('div', { class: 'row__main' },
-        el('div', { class: 'row__title' }, def ? def.title : 'Veranstaltung'),
-        el('div', { class: 'row__sub' }, `${formatDate(e.date)} · ${count} ${count === 1 ? 'Person' : 'Personen'}`)),
-      chevron()));
-  });
-  node.append(el('div', { class: 'card' }, list));
-  return { title: 'Veranstaltungen', actions: [addBtn], node };
-}
-
-function eventDetailView(id) {
-  const event = store.getEvent(id);
-  if (!event) return notFoundView('Veranstaltung nicht gefunden', '#/events');
-  const def = EVENT_TYPE_BY_ID[event.type];
-  const participants = event.participants || [];
-  const node = el('div', {});
-
-  node.append(el('div', { class: 'section-title' }, 'Details'));
-  node.append(el('div', { class: 'card' },
-    el('div', { class: 'field field--static' },
-      el('span', { class: 'field__label' }, 'Art'),
-      el('span', { class: 'field__value' }, def ? def.title : '—')),
-    el('div', { class: 'field field--static' },
-      el('span', { class: 'field__label' }, 'Datum'),
-      el('span', { class: 'field__value' }, formatDate(event.date)))));
-
-  node.append(el('div', { class: 'section-title' }, `Teilnehmende (${participants.length})`));
-  const card = el('div', { class: 'card' });
-  if (!participants.length) {
-    card.append(el('div', { class: 'empty', style: 'padding:22px' }, 'Keine Teilnehmenden erfasst.'));
-  } else {
-    const list = el('div', { class: 'list' });
-    participants.forEach((p) => {
-      const exists = store.getPerson(p.id);
-      list.append(el(exists ? 'a' : 'div', {
-        class: 'list__row' + (exists ? '' : ' list__row--static'),
-        href: exists ? `#/persons/${p.id}` : null,
-      },
-        el('div', { class: 'row__main' }, el('div', { class: 'row__title' }, p.name)),
-        exists ? chevron() : null));
-    });
-    card.append(list);
-  }
-  node.append(card);
-
-  node.append(el('div', { style: 'margin-top:28px' },
-    el('button', { class: 'btn btn--danger btn--block', onclick: async () => {
-      if (await confirmDialog({ title: 'Veranstaltung löschen?', message: 'Der Eintrag wird entfernt. Bereits aktualisierte Tauglichkeitsdaten der Personen bleiben unverändert.', confirmLabel: 'Löschen', danger: true })) {
-        store.deleteEvent(event.id);
-        toast('Veranstaltung gelöscht');
-        go('#/events');
-      }
-    } }, iconEl(icons.trash), 'Veranstaltung löschen')));
-
-  return { title: def ? def.title : 'Veranstaltung', back: true, node };
-}
 
 function openAddEvent() {
   const persons = store.getPersons();
@@ -710,6 +803,18 @@ function appointmentEntries() {
     }
   }
 
+  // Part inspection-due dates (Maske / Lungenautomat / Flasche).
+  for (const d of store.getDevices()) {
+    for (const chk of store.devicePartChecks(d)) {
+      const due = new Date(chk.date);
+      if (due < now) {
+        devices.push({ severity: 'overdue', title: d.deviceName, detail: `${chk.label}-Prüfung überfällig — Termin war am ${formatDate(due)}`, date: due });
+      } else if (due <= monthAhead) {
+        devices.push({ severity: 'soon', title: d.deviceName, detail: `${chk.label}-Prüfung fällig am ${formatDate(due)}`, date: due });
+      }
+    }
+  }
+
   const cmp = (a, b) => {
     if (a.severity !== b.severity) return a.severity === 'overdue' ? -1 : 1;
     if (a.date && b.date) return a.date - b.date;
@@ -728,6 +833,7 @@ function appointmentsCount() {
 function appointmentsView() {
   const { persons, devices } = appointmentEntries();
   const node = el('div', {});
+  const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Veranstaltung eintragen', onclick: openAddEvent }, iconEl(icons.plus));
 
   const deadlineRow = (e) => el('div', { class: 'list__row list__row--static', style: 'align-items:flex-start' },
     el('span', { class: `dot ${e.severity === 'overdue' ? 'red' : 'amber'}`, style: 'margin-top:5px' }),
@@ -751,7 +857,7 @@ function appointmentsView() {
   buildSection('Personen', persons, 'Keine anstehenden Tauglichkeiten');
   buildSection('Geräte', devices, 'Keine anstehenden Prüfungen');
 
-  return { title: 'Termine', node };
+  return { title: 'Termine', actions: [addBtn], node };
 }
 
 /* ============================================================
@@ -810,7 +916,7 @@ function settingsView() {
   node.append(el('div', { class: 'card' },
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Version'),
-      el('span', { class: 'field__value' }, '0.0.3')),
+      el('span', { class: 'field__value' }, '1.0.1')),
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Geräte'),
       el('span', { class: 'field__value' }, String(store.getDevices().length))),
@@ -898,7 +1004,7 @@ function formModal({ title, fields, submitLabel, onSubmit }) {
    Scan modal (barcode + manual entry)
    ============================================================ */
 
-function scanModal({ title, current, onSubmit }) {
+function scanModal({ title, current, onSubmit, submitLabel = 'Übernehmen', hint }) {
   openModal((close) => {
     const modal = el('div', { class: 'modal modal--wide' });
     const manual = el('input', { class: 'input', type: 'text', value: current || '', placeholder: 'Nummer eingeben oder scannen' });
@@ -934,13 +1040,37 @@ function scanModal({ title, current, onSubmit }) {
         el('div', { class: 'modal__title' }, title),
         el('button', { class: 'modal__close', onclick: () => { cleanup(); close(); }, 'aria-label': 'Schließen' }, iconEl(icons.x))),
       el('div', { class: 'modal__body' }, scanArea,
+        hint && el('p', { style: 'color:var(--text-3);font-size:0.82rem;line-height:1.4;margin-bottom:12px' }, hint),
         el('div', { class: 'form-group' }, el('label', { class: 'label' }, 'Gerätenummer'), manual)),
       el('div', { class: 'modal__foot' },
         el('button', { class: 'btn btn--ghost', onclick: () => { cleanup(); close(); } }, 'Abbrechen'),
-        el('button', { class: 'btn btn--primary', onclick: () => finish(manual.value.trim()) }, 'Übernehmen')),
+        el('button', { class: 'btn btn--primary', onclick: () => finish(manual.value.trim()) }, submitLabel)),
     );
     return modal;
   }, { onClose: () => {} });
+}
+
+/* ============================================================
+   Scan lookup — open scanner, jump to the matching device
+   ============================================================ */
+
+function openScanLookup() {
+  scanModal({
+    title: 'Barcode scannen',
+    current: '',
+    submitLabel: 'Suchen',
+    hint: 'Scanne eine Teilenummer (Maske, Lungenautomat oder Flasche), um das zugehörige Gerät zu öffnen.',
+    onSubmit: (value) => {
+      const code = (value || '').trim();
+      if (!code) return;
+      const device = store.findDeviceByPartNumber(code);
+      if (device) {
+        go(`#/devices/${device.id}`);
+      } else {
+        toast('Nummer konnte nicht gefunden werden');
+      }
+    },
+  });
 }
 
 /* ============================================================

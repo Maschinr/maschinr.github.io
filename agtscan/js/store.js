@@ -6,10 +6,16 @@ const KEY = 'agtscan.data.v1';
 
 const defaultData = () => ({
   devices: [],
+  locations: [],
   persons: [],
   events: [],
   settings: { deviceNotifications: true, personNotifications: true },
 });
+
+/* Part keys shared across the app. */
+export const DEVICE_PART_LABELS = { plate: 'Maske', mouthPiece: 'Lungenautomat', bottle: 'Flasche' };
+export const DEVICE_PART_CHECK_FIELDS = { plate: 'devicePlateCheckDate', mouthPiece: 'mouthPieceCheckDate', bottle: 'bottleCheckDate' };
+export const DEVICE_PART_ORDER = ['plate', 'mouthPiece', 'bottle'];
 
 function uid() {
   return (crypto.randomUUID && crypto.randomUUID()) ||
@@ -19,6 +25,26 @@ function uid() {
 let data = load();
 const listeners = new Set();
 
+migrateLocations();
+
+/**
+ * Devices from versions before the Standort feature (or whose location was
+ * removed) have no valid locationId. Assign them to an "Unbekannt" location so
+ * every device sits under a real, renameable heading.
+ */
+function migrateLocations() {
+  const known = new Set(data.locations.map((l) => l.id));
+  const orphans = data.devices.filter((d) => !d.locationId || !known.has(d.locationId));
+  if (!orphans.length) return;
+  let unknown = data.locations.find((l) => l.name === 'Unbekannt');
+  if (!unknown) {
+    unknown = { id: uid(), name: 'Unbekannt', order: data.locations.length };
+    data.locations.push(unknown);
+  }
+  orphans.forEach((d) => { d.locationId = unknown.id; });
+  persist();
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -26,6 +52,7 @@ function load() {
     const parsed = JSON.parse(raw);
     return {
       devices: Array.isArray(parsed.devices) ? parsed.devices : [],
+      locations: Array.isArray(parsed.locations) ? parsed.locations : [],
       persons: Array.isArray(parsed.persons) ? parsed.persons : [],
       events: Array.isArray(parsed.events) ? parsed.events : [],
       settings: Object.assign({ deviceNotifications: true, personNotifications: true }, parsed.settings || {}),
@@ -53,13 +80,14 @@ export function getDevices() {
 export function getDevice(id) {
   return data.devices.find((d) => d.id === id) || null;
 }
-export function addDevice(deviceName) {
+export function addDevice(deviceName, locationId = null) {
   const device = {
     id: uid(),
     deviceName,
-    devicePlateNumber: '', devicePlateDate: null,
-    bottleNumber: '', bottleDate: null,
-    mouthPieceNumber: '', mouthPieceDate: null,
+    locationId: locationId || null,
+    devicePlateNumber: '', devicePlateDate: null, devicePlateCheckDate: null,
+    bottleNumber: '', bottleDate: null, bottleCheckDate: null,
+    mouthPieceNumber: '', mouthPieceDate: null, mouthPieceCheckDate: null,
     editDate: new Date().toISOString(),
     order: data.devices.length,
     inspections: [],
@@ -93,6 +121,62 @@ export function setDevicePart(id, part, number) {
   d[map[0]] = number;
   d[map[1]] = new Date().toISOString();
   d.editDate = new Date().toISOString();
+  persist();
+}
+
+/* Set (or clear) the inspection-due date ("Prüfungstermin") for a part. */
+export function setPartCheckDate(id, part, dateIso) {
+  const d = getDevice(id);
+  if (!d) return;
+  const field = DEVICE_PART_CHECK_FIELDS[part];
+  if (!field) return;
+  d[field] = dateIso || null;
+  d.editDate = new Date().toISOString();
+  persist();
+}
+
+/* Parts of a device that have an inspection-due date set. */
+export function devicePartChecks(device) {
+  return DEVICE_PART_ORDER
+    .filter((p) => device[DEVICE_PART_CHECK_FIELDS[p]])
+    .map((p) => ({ part: p, label: DEVICE_PART_LABELS[p], date: device[DEVICE_PART_CHECK_FIELDS[p]] }));
+}
+
+/* Find the device that carries a part with this barcode/number (case-insensitive). */
+export function findDeviceByPartNumber(code) {
+  if (!code) return null;
+  const c = String(code).trim().toLowerCase();
+  if (!c) return null;
+  return data.devices.find((d) =>
+    [d.devicePlateNumber, d.bottleNumber, d.mouthPieceNumber]
+      .some((n) => n && String(n).trim().toLowerCase() === c)) || null;
+}
+
+/* ---------------- Locations (Standorte) ---------------- */
+
+export function getLocations() {
+  return [...data.locations].sort((a, b) => a.order - b.order);
+}
+export function getLocation(id) {
+  return data.locations.find((l) => l.id === id) || null;
+}
+export function addLocation(name) {
+  const loc = { id: uid(), name, order: data.locations.length };
+  data.locations.push(loc);
+  persist();
+  return loc;
+}
+export function updateLocation(id, patch) {
+  const l = getLocation(id);
+  if (!l) return;
+  Object.assign(l, patch);
+  persist();
+}
+/* Removes a location; its devices become unassigned (locationId = null). */
+export function deleteLocation(id) {
+  data.devices.forEach((d) => { if (d.locationId === id) d.locationId = null; });
+  data.locations = data.locations.filter((l) => l.id !== id);
+  reindex(data.locations);
   persist();
 }
 
@@ -199,6 +283,7 @@ export function updateSettings(patch) {
 
 export function deleteAllData() {
   data.devices = [];
+  data.locations = [];
   data.persons = [];
   data.events = [];
   persist();
