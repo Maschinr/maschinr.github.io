@@ -28,11 +28,20 @@ Die Tauglichkeits- und Fristen-Logik ist exakt aus dem Swift-Code übernommen
 
 ## Daten & Technik
 
-- **Speicher:** `localStorage` (Schlüssel `agtscan.data.v1`) — komplett lokal,
-  keine Server, funktioniert offline.
+- **Speicher:** standardmäßig `localStorage` (Schlüssel `agtscan.data.v1`) —
+  komplett lokal, keine Server, funktioniert offline.
+- **Remote-Speicherung (optional):** In den Einstellungen lässt sich pro Bereich
+  (**Geräte** und **Personen** getrennt) zwischen *Lokal* und *Remote*
+  (PostgreSQL) umschalten. Da ein Browser Postgres nicht direkt ansprechen kann,
+  läuft die Remote-Variante über einen kleinen HTTP-Proxy (`server/`), dem die
+  Verbindungsdaten (Server-URL, Postgres-URL, Benutzer, Passwort) übergeben
+  werden. Steht keine Verbindung, zeigt der betroffene Bereich einen Fehler.
+  Die lokalen Daten bleiben beim Umschalten erhalten und erscheinen beim
+  Zurückstellen auf *Lokal* wieder. Details in [`server/README.md`](server/README.md).
 - **PWA:** `manifest.webmanifest` + `sw.js` (Service Worker, offline-fähig,
   installierbar). Icons unter `icons/`.
-- **Kein Build-Schritt**, keine Abhängigkeiten — reines ES-Modul-JavaScript.
+- **Kein Build-Schritt** im Frontend, keine Abhängigkeiten — reines
+  ES-Modul-JavaScript. (Der optionale Proxy nutzt Node/Express/pg.)
 
 ## Lokal starten
 

@@ -1,11 +1,12 @@
 /* AGTScan Service Worker — offline-first caching */
-const VERSION = 'agtscan-v1.0.1';
+const VERSION = 'agtscan-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
   './css/app.css',
   './js/app.js',
   './js/store.js',
+  './js/remote.js',
   './js/fitness.js',
   './js/importer.js',
   './js/ui.js',
