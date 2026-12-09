@@ -28,7 +28,10 @@ Mit **Verbindung testen** prüfen, dann **Speichern & verbinden**.
 
 ## Wie die Daten liegen
 
-Pro Sammlung eine Tabelle, die der Proxy bei Bedarf automatisch anlegt:
+Pro Sammlung eine Tabelle. Die App ruft beim Verbinden automatisch den
+Schema-Aufbau auf, und jeder Zugriff legt fehlende Tabellen/Spalten selbst an
+(`CREATE TABLE IF NOT EXISTS` + `ADD COLUMN IF NOT EXISTS`). Eine leere,
+frische PostgreSQL-Datenbank genügt also — alles Nötige entsteht von allein:
 
 ```sql
 CREATE TABLE agtscan_devices   (id TEXT PRIMARY KEY, ord DOUBLE PRECISION, data JSONB NOT NULL);
@@ -46,8 +49,9 @@ Der Datensatz selbst steht als JSON in `data`, `ord` dient der Sortierung.
 
 Verbindung je Request über Header: `X-DB-Url`, `X-DB-User`, `X-DB-Password`.
 
-- `GET  /api/health` → prüft die DB-Verbindung
-- `GET  /api/<collection>` → Array aller Datensätze
+- `GET  /api/health` → prüft die DB-Verbindung **und legt das komplette Schema an**
+- `POST /api/init` → baut das komplette Schema (idempotent); wird beim Verbinden aufgerufen
+- `GET  /api/<collection>` → Array aller Datensätze (legt die Tabelle bei Bedarf an)
 - `PUT  /api/<collection>` → ersetzt die Sammlung (Body = Array)
 
 `<collection>` ∈ `devices | locations | persons | events`.

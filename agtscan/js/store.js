@@ -14,7 +14,7 @@
 // error per area when the connection fails.
 
 import { EVENT_TYPES } from './fitness.js';
-import { remoteGet, remotePut, remotePing } from './remote.js';
+import { remoteGet, remotePut, remotePing, remoteInit } from './remote.js';
 
 const DATA_KEY = 'agtscan.data.v1';   // local dataset (all collections)
 const CFG_KEY = 'agtscan.storage.v1'; // storage modes + connection + app settings
@@ -169,9 +169,20 @@ function humanErr(e) {
   return m;
 }
 
+// Make sure the full remote schema exists — once per connection configuration.
+// Any change to the connection (new signature) re-runs it automatically.
+let schemaEnsuredFor = null;
+async function ensureSchema() {
+  const sig = JSON.stringify(cfg.conn);
+  if (schemaEnsuredFor === sig) return;
+  await remoteInit(cfg.conn);
+  schemaEnsuredFor = sig;
+}
+
 async function pushArea(area) {
   if (!connReady()) { errors[area] = 'Keine Server-URL konfiguriert'; notify(); return; }
   try {
+    await ensureSchema();
     for (const col of AREA_COLLECTIONS[area]) await remotePut(cfg.conn, col, data[col]);
     errors[area] = null;
   } catch (e) {
@@ -186,6 +197,7 @@ export async function refreshArea(area) {
   if (!connReady()) { errors[area] = 'Keine Server-URL konfiguriert'; loading[area] = false; notify(); return; }
   loading[area] = true; errors[area] = null; notify();
   try {
+    await ensureSchema();
     for (const col of AREA_COLLECTIONS[area]) data[col] = await remoteGet(cfg.conn, col);
     errors[area] = null;
   } catch (e) {

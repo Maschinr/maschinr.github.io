@@ -50,3 +50,11 @@ export async function remotePing(conn) {
   if (!res.ok) throw new Error(await errText(res));
   return true;
 }
+
+/** Ask the proxy to create the complete schema if anything is missing. */
+export async function remoteInit(conn) {
+  if (!base(conn)) throw new Error('Keine Server-URL konfiguriert');
+  const res = await fetch(`${base(conn)}/api/init`, { method: 'POST', headers: headers(conn) });
+  if (!res.ok) throw new Error(await errText(res));
+  return true;
+}

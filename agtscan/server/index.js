@@ -43,10 +43,19 @@ function getPool(req) {
   return pool;
 }
 
+// Create a collection's table and self-heal missing columns if a table with
+// that name already exists in an incomplete shape.
 async function ensureTable(q, c) {
   await q.query(
     `CREATE TABLE IF NOT EXISTS ${tableName(c)} (id TEXT PRIMARY KEY, ord DOUBLE PRECISION, data JSONB NOT NULL)`,
   );
+  await q.query(`ALTER TABLE ${tableName(c)} ADD COLUMN IF NOT EXISTS ord DOUBLE PRECISION`);
+  await q.query(`ALTER TABLE ${tableName(c)} ADD COLUMN IF NOT EXISTS data JSONB`);
+}
+
+// Ensure the complete schema (every collection) exists.
+async function ensureSchema(q) {
+  for (const c of COLLECTIONS) await ensureTable(q, c);
 }
 
 function validCollection(req, res) {
@@ -55,14 +64,27 @@ function validCollection(req, res) {
   return c;
 }
 
-// Health check: proves the proxy can actually reach the database.
+// Health check: proves the proxy can reach the database and ensures the full
+// schema is present (creates anything missing).
 app.get('/api/health', async (req, res) => {
   try {
     const pool = getPool(req);
     await pool.query('SELECT 1');
-    res.json({ ok: true });
+    await ensureSchema(pool);
+    res.json({ ok: true, tables: COLLECTIONS });
   } catch (e) {
     res.status(e.status || 502).send(e.message || 'Verbindung fehlgeschlagen');
+  }
+});
+
+// Build the complete schema on demand (idempotent). The app calls this on connect.
+app.post('/api/init', async (req, res) => {
+  try {
+    const pool = getPool(req);
+    await ensureSchema(pool);
+    res.json({ ok: true, tables: COLLECTIONS });
+  } catch (e) {
+    res.status(e.status || 502).send(e.message || 'Schema konnte nicht angelegt werden');
   }
 });
 
