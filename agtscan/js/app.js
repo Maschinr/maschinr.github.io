@@ -71,7 +71,7 @@ function buildShell() {
       iconEl(item.icon), el('span', {}, item.label), badge));
   });
   const sidebar = el('aside', { class: 'sidebar' }, brand, nav,
-    el('div', { class: 'sidebar__foot' }, 'Version 1.0.1'));
+    el('div', { class: 'sidebar__foot' }, 'Version 1.1.0'));
 
   backBtn = el('button', { class: 'topbar__back', 'aria-label': 'Zurück', onclick: () => history.back() }, iconEl(icons.chevronLeft));
   topbarTitleEl = el('h1', { class: 'topbar__title' }, 'Geräte');
@@ -159,6 +159,26 @@ function emptyState(iconSvg, text) {
     el('div', {}, text));
 }
 
+/**
+ * For a remote area: returns a view node when it is loading or cannot connect,
+ * otherwise null (so the normal list renders). Shown per area as requested.
+ */
+function remoteGate(area, iconSvg) {
+  if (store.areaMode(area) !== 'remote') return null;
+  if (store.areaLoading(area)) return emptyState(iconSvg, 'Verbinde mit Datenbank…');
+  const err = store.areaError(area);
+  if (!err) return null;
+  return el('div', {},
+    el('div', { class: 'remote-error' },
+      iconEl(icons.warning),
+      el('div', {},
+        el('div', { style: 'font-weight:650;margin-bottom:4px' }, 'Keine Datenbankverbindung'),
+        el('div', { style: 'font-size:0.85rem;color:var(--text-2);line-height:1.4' }, err))),
+    el('div', { style: 'display:flex;gap:10px;justify-content:center;margin-top:16px' },
+      el('button', { class: 'btn btn--ghost', onclick: () => store.refreshArea(area) }, 'Erneut versuchen'),
+      el('a', { class: 'btn btn--ghost', href: '#/settings' }, 'Einstellungen')));
+}
+
 /** A tappable label/value row inside a card. */
 function fieldRow({ label, value, onclick, muted }) {
   return el('button', { class: 'field', onclick },
@@ -172,6 +192,9 @@ function fieldRow({ label, value, onclick, muted }) {
    ============================================================ */
 
 function deviceListView() {
+  const gate = remoteGate('devices', icons.cube);
+  if (gate) return { title: 'Geräte', node: gate };
+
   const locations = store.getLocations();
   const devices = store.getDevices();
   const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Standort anlegen', onclick: openAddLocation }, iconEl(icons.plus));
@@ -533,6 +556,9 @@ function addInspectionModal(device) {
    ============================================================ */
 
 function personListView() {
+  const gate = remoteGate('persons', icons.person);
+  if (gate) return { title: 'Personen', node: gate };
+
   const persons = store.getPersons();
   const addBtn = el('button', { class: 'icon-btn', 'aria-label': 'Person hinzufügen', onclick: openAddPerson }, iconEl(icons.plus));
 
@@ -854,6 +880,16 @@ function appointmentsView() {
     node.append(card);
   };
 
+  // Warn when a remote area can't be reached (its items may be missing here).
+  const offline = [['Geräte', 'devices'], ['Personen', 'persons']]
+    .filter(([, a]) => store.areaMode(a) === 'remote' && store.areaError(a))
+    .map(([label]) => label);
+  if (offline.length) {
+    node.append(el('div', { class: 'remote-banner' },
+      iconEl(icons.warning),
+      el('div', {}, `Keine Datenbankverbindung für ${offline.join(' & ')}. Diese Erinnerungen können unvollständig sein.`)));
+  }
+
   buildSection('Personen', persons, 'Keine anstehenden Tauglichkeiten');
   buildSection('Geräte', devices, 'Keine anstehenden Prüfungen');
 
@@ -893,6 +929,9 @@ function settingsView() {
   node.append(el('p', { style: 'color:var(--text-3);font-size:0.78rem;margin:8px 4px 0;line-height:1.4' },
     'Hinweis: Erinnerungen werden beim Öffnen der App geprüft und angezeigt.'));
 
+  // Storage (local / remote per area)
+  storageSettings(node);
+
   // Data
   node.append(el('div', { class: 'section-title' }, 'Daten'));
   const dataCard = el('div', { class: 'card' });
@@ -916,7 +955,7 @@ function settingsView() {
   node.append(el('div', { class: 'card' },
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Version'),
-      el('span', { class: 'field__value' }, '1.0.1')),
+      el('span', { class: 'field__value' }, '1.1.0')),
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Geräte'),
       el('span', { class: 'field__value' }, String(store.getDevices().length))),
@@ -926,6 +965,82 @@ function settingsView() {
   ));
 
   return { title: 'Einstellungen', node };
+}
+
+/* ---- Storage settings (lokal / remote je Bereich) ---- */
+
+function storageSettings(node) {
+  const sc = store.getStorageConfig();
+
+  node.append(el('div', { class: 'section-title' }, 'Speicherung'));
+  const card = el('div', { class: 'card' });
+  card.append(storageRow('Geräte', 'devices'), storageRow('Personen', 'persons'));
+  node.append(card);
+
+  const anyRemote = sc.devices === 'remote' || sc.persons === 'remote';
+  if (!anyRemote) {
+    node.append(el('p', { style: 'color:var(--text-3);font-size:0.78rem;margin:8px 4px 0;line-height:1.4' },
+      'Beim Umschalten auf „Remote“ bleiben die lokalen Daten erhalten und erscheinen wieder, sobald du zurück auf „Lokal“ stellst.'));
+    return;
+  }
+
+  // Connection fields
+  node.append(el('div', { class: 'section-title' }, 'Remote-Verbindung'));
+  const connCard = el('div', { class: 'card', style: 'padding:16px' });
+
+  const mkField = (label, value, { type = 'text', placeholder = '' } = {}) => {
+    const inp = el('input', { class: 'input', type, value: value || '', placeholder });
+    connCard.append(el('div', { class: 'form-group' }, el('label', { class: 'label' }, label), inp));
+    return inp;
+  };
+  const fProxy = mkField('Server-URL (Proxy)', sc.conn.proxyUrl, { placeholder: 'https://dein-proxy.example.com' });
+  const fPg = mkField('Postgres-URL', sc.conn.pgUrl, { placeholder: 'postgresql://host:5432/datenbank' });
+  const fUser = mkField('Benutzername', sc.conn.user, { placeholder: 'db-user' });
+  const fPass = mkField('Passwort', sc.conn.password, { type: 'password', placeholder: '••••••••' });
+  const read = () => ({ proxyUrl: fProxy.value.trim(), pgUrl: fPg.value.trim(), user: fUser.value, password: fPass.value });
+
+  connCard.append(el('div', { style: 'display:flex;gap:10px;margin-top:4px' },
+    el('button', { class: 'btn btn--ghost', style: 'flex:1', onclick: async () => {
+      const r = await store.testConnection(read());
+      toast(r.ok ? 'Verbindung erfolgreich' : 'Verbindung fehlgeschlagen: ' + (r.error || ''));
+    } }, 'Verbindung testen'),
+    el('button', { class: 'btn btn--primary', style: 'flex:1', onclick: () => {
+      store.setConnection(read());
+      toast('Verbindung gespeichert');
+    } }, 'Speichern & verbinden')));
+  node.append(connCard);
+
+  // Per-area connection status / error detail
+  const statusLines = [];
+  for (const [label, area] of [['Geräte', 'devices'], ['Personen', 'persons']]) {
+    if (store.areaMode(area) !== 'remote') continue;
+    const err = store.areaError(area);
+    const loading = store.areaLoading(area);
+    const txt = loading ? 'verbinde…' : err ? ('Fehler — ' + err) : 'verbunden';
+    statusLines.push(el('div', { style: `font-size:0.82rem;line-height:1.5;color:${err ? 'var(--red)' : 'var(--text-2)'}` },
+      `${label}: ${txt}`));
+  }
+  if (statusLines.length) node.append(el('div', { style: 'margin:10px 4px 0' }, ...statusLines));
+
+  node.append(el('p', { style: 'color:var(--text-3);font-size:0.78rem;margin:8px 4px 0;line-height:1.4' },
+    'Ein Browser kann Postgres nicht direkt ansprechen. Die Daten laufen über einen kleinen Proxy-Server (Ordner „server/“), der die Postgres-Verbindung herstellt. Die lokalen Daten bleiben beim Umschalten erhalten.'));
+}
+
+function storageRow(label, area) {
+  const remote = store.areaMode(area) === 'remote';
+  const input = el('input', { type: 'checkbox', checked: remote });
+  input.addEventListener('change', () => store.setStorageMode(area, input.checked ? 'remote' : 'local'));
+  const sw = el('label', { class: 'switch' }, input, el('span', { class: 'switch__slider' }));
+
+  let status;
+  if (!remote) status = el('span', { class: 'store-status' }, 'Lokal gespeichert');
+  else if (store.areaLoading(area)) status = el('span', { class: 'store-status' }, 'Verbinde…');
+  else if (store.areaError(area)) status = el('span', { class: 'store-status store-status--err' }, 'Remote — keine Verbindung');
+  else status = el('span', { class: 'store-status store-status--ok' }, 'Remote — verbunden');
+
+  return el('div', { class: 'toggle-row' },
+    el('div', { style: 'display:flex;flex-direction:column;gap:3px' }, el('span', {}, label), status),
+    sw);
 }
 
 function toggleRow(label, checked, onChange) {
