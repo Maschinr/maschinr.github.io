@@ -1,5 +1,5 @@
 /* AGTScan Service Worker — offline-first caching */
-const VERSION = 'agtscan-v1.1.1';
+const VERSION = 'agtscan-v1.1.2';
 const ASSETS = [
   './',
   './index.html',

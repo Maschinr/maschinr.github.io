@@ -71,7 +71,7 @@ function buildShell() {
       iconEl(item.icon), el('span', {}, item.label), badge));
   });
   const sidebar = el('aside', { class: 'sidebar' }, brand, nav,
-    el('div', { class: 'sidebar__foot' }, 'Version 1.1.1'));
+    el('div', { class: 'sidebar__foot' }, 'Version 1.1.2'));
 
   backBtn = el('button', { class: 'topbar__back', 'aria-label': 'Zurück', onclick: () => history.back() }, iconEl(icons.chevronLeft));
   topbarTitleEl = el('h1', { class: 'topbar__title' }, 'Geräte');
@@ -345,6 +345,7 @@ function deviceDetailView(id) {
     { key: 'plate', label: 'Maske', number: device.devicePlateNumber, scanDate: device.devicePlateDate, checkDate: device.devicePlateCheckDate, scanText: 'Maskennummer' },
     { key: 'mouthPiece', label: 'Lungenautomat', number: device.mouthPieceNumber, scanDate: device.mouthPieceDate, checkDate: device.mouthPieceCheckDate, scanText: 'Lungenautomatennummer' },
     { key: 'bottle', label: 'Flasche', number: device.bottleNumber, scanDate: device.bottleDate, checkDate: device.bottleCheckDate, scanText: 'Flaschennummer' },
+    { key: 'carrier', label: 'Trägerplatte', number: device.carrierNumber, scanDate: device.carrierDate, checkDate: device.carrierCheckDate, scanText: 'Trägerplattennummer' },
   ];
   parts.forEach((p) => {
     const scanIcon = iconEl(icons.scan); scanIcon.style.color = 'var(--text-3)';
@@ -955,7 +956,7 @@ function settingsView() {
   node.append(el('div', { class: 'card' },
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Version'),
-      el('span', { class: 'field__value' }, '1.1.1')),
+      el('span', { class: 'field__value' }, '1.1.2')),
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Geräte'),
       el('span', { class: 'field__value' }, String(store.getDevices().length))),
