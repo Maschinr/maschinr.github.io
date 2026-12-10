@@ -25,17 +25,36 @@ const tableName = (c) => 'agtscan_' + c;
 // Reuse a connection pool per distinct (url + user) so we don't reconnect each call.
 const pools = new Map();
 function getPool(req) {
-  const url = (req.get('X-DB-Url') || '').trim();
-  const user = (req.get('X-DB-User') || '').trim();
-  const password = req.get('X-DB-Password') || '';
-  if (!url) { const e = new Error('X-DB-Url-Header fehlt'); e.status = 400; throw e; }
-  const key = url + '|' + user;
+  const rawUrl = (req.get('X-DB-Url') || '').trim();
+  const headerUser = (req.get('X-DB-User') || '').trim();
+  const headerPass = req.get('X-DB-Password');
+  if (!rawUrl) { const e = new Error('X-DB-Url-Header fehlt'); e.status = 400; throw e; }
+
+  // Parse the Postgres URL into discrete fields. We deliberately do NOT pass a
+  // connectionString together with a separate password: node-postgres merges the
+  // parsed connectionString OVER the config, which would overwrite the password
+  // with the (absent) one from the URL and break SCRAM auth
+  // ("client password must be a string").
+  const urlStr = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl) ? rawUrl : 'postgresql://' + rawUrl;
+  let u;
+  try { u = new URL(urlStr); }
+  catch { const e = new Error('Ungültige Postgres-URL'); e.status = 400; throw e; }
+
+  const host = u.hostname;
+  const port = u.port ? parseInt(u.port, 10) : 5432;
+  const database = decodeURIComponent((u.pathname || '').replace(/^\//, '')) || undefined;
+  // Dedicated header fields win over anything embedded in the URL.
+  const user = headerUser || (u.username ? decodeURIComponent(u.username) : '') || undefined;
+  const password = (headerPass != null && headerPass !== '')
+    ? headerPass
+    : (u.password ? decodeURIComponent(u.password) : undefined);
+
+  const key = `${host}:${port}/${database || ''}|${user || ''}`;
   let pool = pools.get(key);
   if (!pool) {
-    const cfg = { connectionString: url, max: 4, connectionTimeoutMillis: 8000 };
-    if (user) cfg.user = user;
-    if (password) cfg.password = password;
-    if (/sslmode=require/i.test(url) || process.env.PGSSL === '1') cfg.ssl = { rejectUnauthorized: false };
+    const cfg = { host, port, database, user, max: 4, connectionTimeoutMillis: 8000 };
+    if (password !== undefined) cfg.password = String(password);
+    if (/sslmode=require/i.test(rawUrl) || process.env.PGSSL === '1') cfg.ssl = { rejectUnauthorized: false };
     pool = new Pool(cfg);
     pool.on('error', () => {}); // keep the process alive on idle client errors
     pools.set(key, pool);

@@ -20,9 +20,9 @@ const DATA_KEY = 'agtscan.data.v1';   // local dataset (all collections)
 const CFG_KEY = 'agtscan.storage.v1'; // storage modes + connection + app settings
 
 /* Part keys shared across the app. */
-export const DEVICE_PART_LABELS = { plate: 'Maske', mouthPiece: 'Lungenautomat', bottle: 'Flasche' };
-export const DEVICE_PART_CHECK_FIELDS = { plate: 'devicePlateCheckDate', mouthPiece: 'mouthPieceCheckDate', bottle: 'bottleCheckDate' };
-export const DEVICE_PART_ORDER = ['plate', 'mouthPiece', 'bottle'];
+export const DEVICE_PART_LABELS = { plate: 'Maske', mouthPiece: 'Lungenautomat', bottle: 'Flasche', carrier: 'Trägerplatte' };
+export const DEVICE_PART_CHECK_FIELDS = { plate: 'devicePlateCheckDate', mouthPiece: 'mouthPieceCheckDate', bottle: 'bottleCheckDate', carrier: 'carrierCheckDate' };
+export const DEVICE_PART_ORDER = ['plate', 'mouthPiece', 'bottle', 'carrier'];
 
 const AREAS = ['devices', 'persons'];
 const AREA_COLLECTIONS = { devices: ['devices', 'locations'], persons: ['persons', 'events'] };
@@ -266,6 +266,7 @@ export function addDevice(deviceName, locationId = null) {
     devicePlateNumber: '', devicePlateDate: null, devicePlateCheckDate: null,
     bottleNumber: '', bottleDate: null, bottleCheckDate: null,
     mouthPieceNumber: '', mouthPieceDate: null, mouthPieceCheckDate: null,
+    carrierNumber: '', carrierDate: null, carrierCheckDate: null,
     editDate: new Date().toISOString(),
     order: data.devices.length,
     inspections: [],
@@ -294,6 +295,7 @@ export function setDevicePart(id, part, number) {
     plate: ['devicePlateNumber', 'devicePlateDate'],
     bottle: ['bottleNumber', 'bottleDate'],
     mouthPiece: ['mouthPieceNumber', 'mouthPieceDate'],
+    carrier: ['carrierNumber', 'carrierDate'],
   }[part];
   if (!map) return;
   d[map[0]] = number;
@@ -326,7 +328,7 @@ export function findDeviceByPartNumber(code) {
   const c = String(code).trim().toLowerCase();
   if (!c) return null;
   return data.devices.find((d) =>
-    [d.devicePlateNumber, d.bottleNumber, d.mouthPieceNumber]
+    [d.devicePlateNumber, d.bottleNumber, d.mouthPieceNumber, d.carrierNumber]
       .some((n) => n && String(n).trim().toLowerCase() === c)) || null;
 }
 
