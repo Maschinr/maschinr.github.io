@@ -71,7 +71,7 @@ function buildShell() {
       iconEl(item.icon), el('span', {}, item.label), badge));
   });
   const sidebar = el('aside', { class: 'sidebar' }, brand, nav,
-    el('div', { class: 'sidebar__foot' }, 'Version 1.1.0'));
+    el('div', { class: 'sidebar__foot' }, 'Version 1.1.1'));
 
   backBtn = el('button', { class: 'topbar__back', 'aria-label': 'Zurück', onclick: () => history.back() }, iconEl(icons.chevronLeft));
   topbarTitleEl = el('h1', { class: 'topbar__title' }, 'Geräte');
@@ -955,7 +955,7 @@ function settingsView() {
   node.append(el('div', { class: 'card' },
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Version'),
-      el('span', { class: 'field__value' }, '1.1.0')),
+      el('span', { class: 'field__value' }, '1.1.1')),
     el('div', { class: 'field field--static' },
       el('span', { class: 'field__label' }, 'Geräte'),
       el('span', { class: 'field__value' }, String(store.getDevices().length))),
@@ -1021,9 +1021,6 @@ function storageSettings(node) {
       `${label}: ${txt}`));
   }
   if (statusLines.length) node.append(el('div', { style: 'margin:10px 4px 0' }, ...statusLines));
-
-  node.append(el('p', { style: 'color:var(--text-3);font-size:0.78rem;margin:8px 4px 0;line-height:1.4' },
-    'Ein Browser kann Postgres nicht direkt ansprechen. Die Daten laufen über einen kleinen Proxy-Server (Ordner „server/“), der die Postgres-Verbindung herstellt. Die lokalen Daten bleiben beim Umschalten erhalten.'));
 }
 
 function storageRow(label, area) {
